@@ -5,15 +5,32 @@
 
 #include "chrome/browser/ui/webui/tab_search/tab_search_page_handler.h"
 
+#include <memory>
+
+#include "base/barrier_closure.h"
 #include "base/check.h"
+#include "base/containers/flat_map.h"
+#include "base/containers/map_util.h"
+#include "base/functional/bind.h"
+#include "base/memory/raw_ptr.h"
 #include "base/strings/string_number_conversions.h"
 #include "brave/components/ai_chat/core/common/buildflags/buildflags.h"
+#include "chrome/browser/history/history_service_factory.h"
+#include "chrome/browser/history_embeddings/history_embeddings_service_factory.h"
+#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_finder.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "components/grit/brave_components_strings.h"
+#include "components/history/core/browser/history_service.h"
+#include "components/history/core/browser/history_types.h"
+#include "components/history_embeddings/content/history_embeddings_service.h"
+#include "components/history_embeddings/core/history_embeddings_search.h"
+#include "components/keyed_service/core/service_access_type.h"
 #include "components/sessions/core/session_id.h"
+#include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/web_contents.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
@@ -294,6 +311,159 @@ void TabSearchPageHandler::GetTabFocusShowFRE(
   std::move(callback).Run(!Profile::FromWebUI(web_ui_)->GetPrefs()->HasPrefPath(
       ai_chat::prefs::kBraveAIChatTabOrganizationEnabled));
 }
+
+namespace {
+
+// Cap on Search() rows so the URL filter has headroom (the SQL filter on
+// url_id already restricts to the open-tab set, but Search applies score
+// threshold + word-match filtering which may further narrow). Cap on
+// returned tab_ids so a single low-confidence match doesn't drown the
+// user's intended tab.
+constexpr size_t kSearchTabsByContentSearchCount = 100;
+constexpr size_t kSearchTabsByContentMaxResults = 5;
+
+struct PendingTab {
+  int32_t tab_id;
+  GURL url;
+  history::URLID url_id = 0;
+};
+
+struct SearchTabsByContentState {
+  std::vector<PendingTab> pending;
+  std::string query;
+  raw_ptr<history_embeddings::HistoryEmbeddingsService> embeddings_service;
+  TabSearchPageHandler::SearchTabsByContentCallback callback;
+};
+
+struct SearchTabsByContentResultState {
+  base::flat_map<history::URLID, int32_t> tab_id_by_url_id;
+  TabSearchPageHandler::SearchTabsByContentCallback callback;
+  bool responded = false;
+};
+
+void OnAllUrlIdsResolved(std::unique_ptr<SearchTabsByContentState> state) {
+  std::vector<history::URLID> url_id_filter;
+  auto result_state = std::make_unique<SearchTabsByContentResultState>();
+  url_id_filter.reserve(state->pending.size());
+  for (const auto& p : state->pending) {
+    if (p.url_id == 0) {
+      continue;
+    }
+    url_id_filter.push_back(p.url_id);
+    result_state->tab_id_by_url_id.emplace(p.url_id, p.tab_id);
+  }
+  if (url_id_filter.empty()) {
+    std::move(state->callback).Run({});
+    return;
+  }
+  result_state->callback = std::move(state->callback);
+  state->embeddings_service->Search(
+      /*previous_search_result=*/nullptr, state->query,
+      /*time_range_start=*/std::nullopt, kSearchTabsByContentSearchCount,
+      /*skip_answering=*/true, std::move(url_id_filter),
+      base::BindRepeating(
+          [](SearchTabsByContentResultState* s,
+             history_embeddings::SearchResult result) {
+            if (s->responded) {
+              return;
+            }
+            s->responded = true;
+            std::vector<int32_t> tab_ids;
+            for (const auto& row : result.scored_url_rows) {
+              if (tab_ids.size() >= kSearchTabsByContentMaxResults) {
+                break;
+              }
+              if (auto* tab_id = base::FindOrNull(s->tab_id_by_url_id,
+                                                  row.scored_url.url_id)) {
+                tab_ids.push_back(*tab_id);
+              }
+            }
+            std::move(s->callback).Run(std::move(tab_ids));
+          },
+          base::Owned(std::move(result_state))));
+}
+
+}  // namespace
+
+void TabSearchPageHandler::SearchTabsByContent(
+    const std::string& query,
+    SearchTabsByContentCallback callback) {
+  Profile* profile = Profile::FromWebUI(web_ui_);
+  auto* embeddings_service =
+      HistoryEmbeddingsServiceFactory::GetForProfile(profile);
+  auto* history_service = HistoryServiceFactory::GetForProfile(
+      profile, ServiceAccessType::EXPLICIT_ACCESS);
+  if (query.empty() || !embeddings_service || !history_service) {
+    std::move(callback).Run({});
+    return;
+  }
+
+  // Walk each tracked browser window's tab strip and collect HTTPS/HTTP tabs.
+  // URLID is resolved per-search via HistoryService::QueryURL — no cached
+  // observer state is required on the TabTrackerService side.
+  auto state = std::make_unique<SearchTabsByContentState>();
+  state->query = query;
+  state->embeddings_service = embeddings_service;
+  state->callback = std::move(callback);
+
+  GlobalBrowserCollection::GetInstance()->ForEach(
+      [this, &state](BrowserWindowInterface* bwi) {
+        Browser* browser = bwi->GetBrowserForMigrationOnly();
+        if (!browser || !ShouldTrackBrowser(profile_, browser)) {
+          return true;
+        }
+        TabStripModel* tsm = browser->tab_strip_model();
+        if (!tsm) {
+          return true;
+        }
+        for (int i = 0; i < tsm->count(); ++i) {
+          tabs::TabInterface* tab = tsm->GetTabAtIndex(i);
+          if (!tab) {
+            continue;
+          }
+          content::WebContents* contents = tab->GetContents();
+          if (!contents) {
+            continue;
+          }
+          GURL url = contents->GetLastCommittedURL();
+          if (!url.SchemeIsHTTPOrHTTPS()) {
+            continue;
+          }
+          state->pending.push_back(
+              {tab->GetHandle().raw_value(), std::move(url), 0});
+        }
+        return true;
+      });
+
+  if (state->pending.empty()) {
+    std::move(state->callback).Run({});
+    return;
+  }
+
+  // Cancel any prior in-flight resolution so a stale search can't race the
+  // newer one's result back to the page.
+  query_url_task_tracker_.TryCancelAll();
+
+  const size_t n = state->pending.size();
+  SearchTabsByContentState* state_raw = state.get();
+  auto on_all_resolved = base::BarrierClosure(
+      n, base::BindOnce(&OnAllUrlIdsResolved, std::move(state)));
+
+  for (size_t i = 0; i < n; ++i) {
+    history_service->QueryURL(
+        state_raw->pending[i].url,
+        base::BindOnce(
+            [](SearchTabsByContentState* state, size_t idx,
+               base::RepeatingClosure barrier, history::QueryURLResult result) {
+              if (result.success) {
+                state->pending[idx].url_id = result.row.id();
+              }
+              barrier.Run();
+            },
+            state_raw, i, on_all_resolved),
+        &query_url_task_tracker_);
+  }
+}
 #else   // !BUILDFLAG(ENABLE_AI_CHAT)
 // Stub implementations when AI Chat is disabled
 void TabSearchPageHandler::GetSuggestedTopics(
@@ -319,5 +489,11 @@ void TabSearchPageHandler::SetTabFocusEnabled() {}
 void TabSearchPageHandler::GetTabFocusShowFRE(
     GetTabFocusShowFRECallback callback) {
   std::move(callback).Run(false);
+}
+
+void TabSearchPageHandler::SearchTabsByContent(
+    const std::string& query,
+    SearchTabsByContentCallback callback) {
+  std::move(callback).Run({});
 }
 #endif  // BUILDFLAG(ENABLE_AI_CHAT)
