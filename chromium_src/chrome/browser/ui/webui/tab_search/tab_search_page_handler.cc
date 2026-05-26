@@ -440,10 +440,12 @@ void TabSearchPageHandler::SearchTabsByContent(
     return;
   }
 
-  // Cancel any prior in-flight resolution so a stale search can't race the
-  // newer one's result back to the page.
-  query_url_task_tracker_.TryCancelAll();
-
+  // Don't cancel any prior in-flight resolution: the mojo callback held by
+  // the older `SearchTabsByContentState` is still bound to an open pipe, and
+  // dropping it via TryCancelAll() would DCHECK in mojo. The handler's tracker
+  // member only fires its own TryCancelAll() during ~TabSearchPageHandler,
+  // which races destruction of the mojo binding. Stale responses are
+  // de-duped frontend-side via `semanticSearchToken_`.
   const size_t n = state->pending.size();
   SearchTabsByContentState* state_raw = state.get();
   auto on_all_resolved = base::BarrierClosure(
