@@ -86,6 +86,8 @@ inline constexpr char kVerification[] = "verification";
 
 // Dictionary keys used within the "verification" sub-dict of
 // kBraveAccountState.
+// kVerificationEmail is empty/absent until the email is verified (OTP done).
+inline constexpr char kVerificationEmail[] = "email";
 inline constexpr char kVerificationIntent[] = "intent";
 inline constexpr char kVerificationToken[] = "token";
 

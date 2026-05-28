@@ -481,7 +481,7 @@ class SettingsViewController: TableViewController, BraveAccountAuthenticationObs
           ),
           Row(
             text: L10nUtils.string(
-              messageId: .SETTINGS_BRAVE_ACCOUNT_ENTER_REGISTRATION_CODE_BUTTON_LABEL
+              messageId: .SETTINGS_BRAVE_ACCOUNT_ENTER_VERIFICATION_CODE_BUTTON_LABEL
             ),
             detailText: L10nUtils.string(
               messageId: .SETTINGS_BRAVE_ACCOUNT_VERIFICATION_ROW_DESCRIPTION_2

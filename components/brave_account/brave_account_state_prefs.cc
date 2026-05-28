@@ -21,6 +21,10 @@ namespace brave_account {
 
 namespace {
 
+// Constructs only the `intent` field shared by both verification structs;
+// any struct-specific fields (e.g. LoggedOutVerification::email) are populated
+// by the caller. This keeps the template agnostic to differing constructor
+// arities across the two verification types.
 template <typename VerificationPtr>
 auto MakeVerification(std::optional<int> verification_intent) {
   VerificationPtr verification;
@@ -29,7 +33,8 @@ auto MakeVerification(std::optional<int> verification_intent) {
     if (const auto intent =
             static_cast<decltype(verification->intent)>(*verification_intent);
         mojom::IsKnownEnumValue(intent)) {
-      verification = VerificationPtr::Struct::New(intent);
+      verification = VerificationPtr::Struct::New();
+      verification->intent = intent;
     }
   }
 
@@ -81,6 +86,15 @@ void AccountStatePrefs::SetLoggedIn(
                encrypted_authentication_token));
 }
 
+void AccountStatePrefs::SetVerificationEmail(const std::string& email) {
+  CHECK(!email.empty());
+
+  ScopedDictPrefUpdate update(&*pref_service_, prefs::kBraveAccountState);
+  auto* verification = update->FindDict(prefs::keys::kVerification);
+  CHECK(verification);
+  verification->Set(prefs::keys::kVerificationEmail, email);
+}
+
 void AccountStatePrefs::ClearVerification() {
   ScopedDictPrefUpdate(&*pref_service_, prefs::kBraveAccountState)
       ->Remove(prefs::keys::kVerification);
@@ -104,6 +118,9 @@ mojom::AccountStatePtr AccountStatePrefs::GetAccountState() const {
   const auto* verification_token =
       verification ? verification->FindString(prefs::keys::kVerificationToken)
                    : nullptr;
+  const auto* verification_email =
+      verification ? verification->FindString(prefs::keys::kVerificationEmail)
+                   : nullptr;
 
   CHECK((!verification && !verification_intent && !verification_token) ||
         (verification && verification_intent && verification_token &&
@@ -122,6 +139,9 @@ mojom::AccountStatePtr AccountStatePrefs::GetAccountState() const {
   auto logged_out_verification =
       MakeVerification<mojom::LoggedOutVerificationPtr>(verification_intent);
   CHECK(!verification == !logged_out_verification);
+  if (logged_out_verification && verification_email) {
+    logged_out_verification->email = *verification_email;
+  }
   return mojom::AccountState::NewLoggedOut(
       mojom::LoggedOutState::New(std::move(logged_out_verification)));
 }

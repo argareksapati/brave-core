@@ -29,9 +29,9 @@
         android:summary="@string/settings_brave_account_verification_row_description_1"
         android:selectable="false"/>
     <org.chromium.chrome.browser.settings.BraveAccountPreference
-        android:key="enter_registration_code"
+        android:key="enter_verification_code"
         android:order="4"
-        android:title="@string/settings_brave_account_enter_registration_code_button_label"
+        android:title="@string/settings_brave_account_enter_verification_code_button_label"
         app:title_text_color="@color/schemes_primary"
         android:summary="@string/settings_brave_account_verification_row_description_2"/>
     <org.chromium.chrome.browser.settings.BraveAccountPreference

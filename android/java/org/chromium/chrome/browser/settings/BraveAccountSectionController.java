@@ -55,7 +55,7 @@ public class BraveAccountSectionController
     private static final String PREF_USER_INFO = "user_info";
     private static final String PREF_SIGN_OUT = "sign_out";
     private static final String PREF_ALMOST_THERE = "almost_there";
-    private static final String PREF_ENTER_REGISTRATION_CODE = "enter_registration_code";
+    private static final String PREF_ENTER_VERIFICATION_CODE = "enter_verification_code";
     private static final String PREF_RESEND_CONFIRMATION_EMAIL = "resend_confirmation_email";
     private static final String PREF_CANCEL_REGISTRATION = "cancel_registration";
     private static final String PREF_GET_STARTED = "get_started";
@@ -65,7 +65,7 @@ public class BraveAccountSectionController
                 PREF_USER_INFO,
                 PREF_SIGN_OUT,
                 PREF_ALMOST_THERE,
-                PREF_ENTER_REGISTRATION_CODE,
+                PREF_ENTER_VERIFICATION_CODE,
                 PREF_RESEND_CONFIRMATION_EMAIL,
                 PREF_CANCEL_REGISTRATION,
                 PREF_GET_STARTED
@@ -133,10 +133,10 @@ public class BraveAccountSectionController
                     });
         }
 
-        Preference enterRegistrationCodePreference =
-                mFragment.findPreference(PREF_ENTER_REGISTRATION_CODE);
-        if (enterRegistrationCodePreference != null) {
-            enterRegistrationCodePreference.setOnPreferenceClickListener(
+        Preference enterVerificationCodePreference =
+                mFragment.findPreference(PREF_ENTER_VERIFICATION_CODE);
+        if (enterVerificationCodePreference != null) {
+            enterVerificationCodePreference.setOnPreferenceClickListener(
                     preference -> openBraveAccountDialog());
         }
 
@@ -155,8 +155,8 @@ public class BraveAccountSectionController
         Preference userInfoPref = mFragment.findPreference(PREF_USER_INFO);
         Preference signOutPref = mFragment.findPreference(PREF_SIGN_OUT);
         Preference almostTherePref = mFragment.findPreference(PREF_ALMOST_THERE);
-        Preference enterRegistrationCodePref =
-                mFragment.findPreference(PREF_ENTER_REGISTRATION_CODE);
+        Preference enterVerificationCodePref =
+                mFragment.findPreference(PREF_ENTER_VERIFICATION_CODE);
         Preference resendConfirmationEmailPref =
                 mFragment.findPreference(PREF_RESEND_CONFIRMATION_EMAIL);
         Preference cancelRegistrationPref = mFragment.findPreference(PREF_CANCEL_REGISTRATION);
@@ -168,7 +168,7 @@ public class BraveAccountSectionController
                 setVisibility(userInfoPref, true);
                 setVisibility(signOutPref, true);
                 setVisibility(almostTherePref, false);
-                setVisibility(enterRegistrationCodePref, false);
+                setVisibility(enterVerificationCodePref, false);
                 setVisibility(resendConfirmationEmailPref, false);
                 setVisibility(cancelRegistrationPref, false);
                 setVisibility(getStartedPref, false);
@@ -180,7 +180,7 @@ public class BraveAccountSectionController
                     setVisibility(userInfoPref, false);
                     setVisibility(signOutPref, false);
                     setVisibility(almostTherePref, false);
-                    setVisibility(enterRegistrationCodePref, false);
+                    setVisibility(enterVerificationCodePref, false);
                     setVisibility(resendConfirmationEmailPref, false);
                     setVisibility(cancelRegistrationPref, false);
                     setVisibility(getStartedPref, true);
@@ -216,7 +216,7 @@ public class BraveAccountSectionController
                 setVisibility(userInfoPref, false);
                 setVisibility(signOutPref, false);
                 setVisibility(almostTherePref, true);
-                setVisibility(enterRegistrationCodePref, true);
+                setVisibility(enterVerificationCodePref, true);
                 setVisibility(resendConfirmationEmailPref, true);
                 setVisibility(cancelRegistrationPref, true);
                 setVisibility(getStartedPref, false);
