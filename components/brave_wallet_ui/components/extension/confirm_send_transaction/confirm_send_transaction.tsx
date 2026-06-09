@@ -94,6 +94,7 @@ export function ConfirmSendTransaction() {
     gasFee,
     updateUnapprovedTransactionNonce,
     fromAccount,
+    fromAddress,
     toAccount,
     canEditNetworkFee,
     isEthereumTransaction,
@@ -226,6 +227,10 @@ export function ConfirmSendTransaction() {
                   fiatValue={transactionDetails.fiatValue}
                   network={transactionsNetwork}
                   account={fromAccount}
+                  // The chain-correct ss58 re-encoding of the sender, so the
+                  // copied address matches the on-chain prefix (see
+                  // `usePendingTransactions`).
+                  receiveAddress={fromAddress}
                 />
 
                 {/* Divider */}

@@ -194,6 +194,11 @@ export function ConfirmationTokenInfo(props: Props) {
     return isSwapDestinationLabel && !amount
   }, [isSwapDestinationLabel, amount])
 
+  // Prefer the transaction's explicit address over the account's keyring
+  // default `account.address`: on a parachain with a different ss58 prefix the
+  // two diverge, and the copied/tooltip address must match what is on-chain.
+  const displayAddress = receiveAddress || account?.address || ''
+
   if (label === 'to' && account) {
     return (
       <Row
@@ -218,12 +223,12 @@ export function ConfirmationTokenInfo(props: Props) {
           >
             {account.name}
           </AddressText>
-          <Tooltip text={account.address}>
+          <Tooltip text={displayAddress}>
             <ConfirmationInfoText
               textColor='tertiary'
               textAlign='left'
             >
-              {reduceAddress(account.address)}
+              {reduceAddress(displayAddress)}
             </ConfirmationInfoText>
           </Tooltip>
         </Column>
@@ -335,16 +340,12 @@ export function ConfirmationTokenInfo(props: Props) {
             text={
               isAddressCopied
                 ? getLocale('braveWalletButtonCopied')
-                : account
-                  ? (account?.address ?? '')
-                  : (receiveAddress ?? '')
+                : displayAddress
             }
           >
             <AccountButton
               onClick={() => {
-                copyToClipboard(
-                  account ? account.address : (receiveAddress ?? ''),
-                )
+                copyToClipboard(displayAddress)
                 setIsAddressCopied(true)
                 setTimeout(() => setIsAddressCopied(false), 1500)
               }}

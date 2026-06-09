@@ -30,6 +30,9 @@ import {
 // Hooks
 import { useExplorer } from '../../../../common/hooks/explorer'
 import { useSwapTransactionParser } from '../../../../common/hooks/use-swap-tx-parser'
+import {
+  usePolkadotTransactionAddresses, //
+} from '../../../../common/hooks/use_polkadot_transaction_addresses'
 import { useOnClickOutside } from '../../../../common/hooks/useOnClickOutside'
 import {
   useGate3SwapStatus, //
@@ -376,7 +379,17 @@ export const TransactionDetailsModal = ({ onClose, transaction }: Props) => {
       : ''
 
   const { txStatus, isRetriable } = transaction
-  const fromAddress = account?.address
+
+  const polkadotAddressesByUniqueKey =
+    usePolkadotTransactionAddresses(transaction)
+
+  // A parachain may use a different ss58 prefix than the keyring default that
+  // `account.address` is encoded with. Prefer the sender's chain-correct
+  // re-encoding (see `usePolkadotTransactionAddresses`) so the displayed and
+  // copied address matches what the recipient sees on-chain.
+  const fromAddress =
+    polkadotAddressesByUniqueKey[transaction.fromAccountId.uniqueKey]
+    ?? account?.address
 
   const showCancelSpeedupButtons =
     isEthereumTx && cancelSpeedupTxTypes.includes(transaction.txStatus)
@@ -397,7 +410,11 @@ export const TransactionDetailsModal = ({ onClose, transaction }: Props) => {
     ? sendToken.symbol
     : formattedSendFiatValue
 
-  const recipientLabel = getAddressLabel(recipient, accountInfosRegistry)
+  const recipientLabel = getAddressLabel(
+    recipient,
+    accountInfosRegistry,
+    polkadotAddressesByUniqueKey,
+  )
 
   const senderLabel = getAccountLabel(
     transaction.fromAccountId,
