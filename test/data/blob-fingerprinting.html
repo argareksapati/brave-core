@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Blob fingerprinting test</title>
+</head>
+<body>
+  <script>
+    function readScreenValues() {
+      return {
+        width: screen.width,
+        height: screen.height,
+        availWidth: screen.availWidth,
+        availHeight: screen.availHeight,
+        availLeft: screen.availLeft,
+        availTop: screen.availTop,
+        outerHeight: window.screen.outerHeight,
+        outerWidth: window.screen.outerWidth,
+        screenX: window.screenX,
+        screenY: window.screenY,
+      };
+    }
+
+    function compareScreenValues(mainValues, blobValues) {
+      return Object.keys(mainValues).filter(
+          (key) => mainValues[key] !== blobValues[key]);
+    }
+
+    window.runBlobScreenFingerprintingTest = function() {
+      const mainValues = readScreenValues();
+      const token = String(Date.now()) + Math.random();
+      let iframe = null;
+      let timeout = 0;
+      let blobUrl = '';
+
+      return new Promise((resolve) => {
+        function finish(mismatches, blobValues) {
+          clearTimeout(timeout);
+          window.removeEventListener('message', onMessage);
+          if (blobUrl) {
+            URL.revokeObjectURL(blobUrl);
+          }
+          if (iframe) {
+            iframe.remove();
+          }
+          resolve({mainValues, blobValues, mismatches});
+        }
+
+        function onMessage(event) {
+          if (!event.data || event.data.type !== 'blob-screen-values' ||
+              event.data.token !== token) {
+            return;
+          }
+          finish(compareScreenValues(mainValues, event.data.values),
+                 event.data.values);
+        }
+
+        const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+const readScreenValues = ${readScreenValues.toString()};
+parent.postMessage({
+  type: 'blob-screen-values',
+  token: ${JSON.stringify(token)},
+  values: readScreenValues(),
+}, '*');
+<\/script>
+</body>
+</html>`;
+
+        const blob = new Blob([html], {type: 'text/html'});
+        blobUrl = URL.createObjectURL(blob);
+        window.addEventListener('message', onMessage);
+        timeout = setTimeout(() => finish(['timed out'], null), 5000);
+        iframe = document.createElement('iframe');
+        iframe.src = blobUrl;
+        iframe.style.display = 'none';
+        document.body.appendChild(iframe);
+      });
+    };
+  </script>
+</body>
+</html>

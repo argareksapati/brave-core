@@ -274,6 +274,24 @@ class BraveScreenFarblingBrowserTest : public InProcessBrowserTest {
     }
   }
 
+  void FarbleScreenBlobURL() {
+    const GURL url =
+        embedded_test_server()->GetURL("a.com", "/blob-fingerprinting.html");
+    for (const auto& bounds : kTestWindowBounds) {
+      SetBounds(bounds);
+      for (bool allow_fingerprinting : {false, true}) {
+        SetFingerprintingSetting(allow_fingerprinting);
+        ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), url));
+        EXPECT_EQ(
+            "",
+            EvalJs(Parent(),
+                   "(async () => (await "
+                   "runBlobScreenFingerprintingTest()).mismatches.join(','))"
+                   "()"));
+      }
+    }
+  }
+
   enum class TestMode { kIframe, kWindowSize, kWindowPosition };
 
   void FarbleScreenPopupPosition(const gfx::Rect& bounds) {
@@ -391,6 +409,16 @@ IN_PROC_BROWSER_TEST_F(BraveScreenFarblingBrowserTest_EnableFlag,
 IN_PROC_BROWSER_TEST_F(BraveScreenFarblingBrowserTest_DisableFlag,
                        FarbleScreenMediaQuery_DisableFlag) {
   FarbleScreenMediaQuery();
+}
+
+IN_PROC_BROWSER_TEST_F(BraveScreenFarblingBrowserTest_EnableFlag,
+                       FarbleScreenBlobURL_EnableFlag) {
+  FarbleScreenBlobURL();
+}
+
+IN_PROC_BROWSER_TEST_F(BraveScreenFarblingBrowserTest_DisableFlag,
+                       FarbleScreenBlobURL_DisableFlag) {
+  FarbleScreenBlobURL();
 }
 
 // Run each window size as a separate test because on linux
